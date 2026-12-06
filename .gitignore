@@ -9,3 +9,10 @@ next-env.d.ts
 .vercel
 test-results/
 playwright-report/
+dist/
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
