@@ -37,8 +37,17 @@ jobs:
           APP_URL: ${{ secrets.APP_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
+          if [ -z "${APP_URL}" ]; then
+            echo "Error: Repository secret APP_URL belum diisi." >&2
+            exit 1
+          fi
+          if [ -z "${CRON_SECRET}" ]; then
+            echo "Error: Repository secret CRON_SECRET belum diisi." >&2
+            exit 1
+          fi
+          BASE_URL="${APP_URL%/}"
           ENDPOINT="${{ steps.target.outputs.endpoint }}"
-          echo "Triggering ${APP_URL}/api/cron/${ENDPOINT}"
-          curl --fail-with-body -sS -X POST "${APP_URL}/api/cron/${ENDPOINT}" \
+          echo "Triggering ${BASE_URL}/api/cron/${ENDPOINT}"
+          curl --fail-with-body -sS --retry 2 --retry-delay 5 --max-time 60 -X POST "${BASE_URL}/api/cron/${ENDPOINT}" \
             -H "Authorization: Bearer ${CRON_SECRET}" \
             -H "Content-Type: application/json"

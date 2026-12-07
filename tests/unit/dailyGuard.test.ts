@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detectDefaultProtection, validateFilesForCommit } from "@/lib/dailyGuard";
+import { detectDefaultProtection, filterSafeFilesForSuggestion, validateFilesForCommit } from "@/lib/dailyGuard";
 
 describe("validateFilesForCommit", () => {
   it("accepts clean text and code files and normalizes paths", () => {
@@ -66,6 +66,23 @@ describe("validateFilesForCommit", () => {
 
     const oversized = "a".repeat(50 * 1024 + 1);
     expect(() => validateFilesForCommit([{ path: "src/huge.txt", content: oversized }])).toThrow(/50 KB/i);
+  });
+});
+
+describe("filterSafeFilesForSuggestion", () => {
+  it("strips disallowed manifest files like package.json while preserving valid source files", () => {
+    const { accepted, rejectedReasons } = filterSafeFilesForSuggestion([
+      { path: "README.md", content: "# Hello\n" },
+      { path: "package.json", content: "{}" },
+      { path: "src/index.ts", content: "export const ok = true;\n" },
+    ]);
+
+    expect(accepted).toEqual([
+      { path: "README.md", content: "# Hello\n" },
+      { path: "src/index.ts", content: "export const ok = true;\n" },
+    ]);
+    expect(rejectedReasons.length).toBe(1);
+    expect(rejectedReasons[0]).toMatch(/package\.json/i);
   });
 });
 

@@ -114,6 +114,37 @@ export function validateFilesForCommit(files: GeneratedFile[]): GeneratedFile[] 
   });
 }
 
+/**
+ * Filters AI-generated files item-by-item using `validateFilesForCommit` so a single
+ * disallowed manifest (e.g. `package.json`) does not crash the entire daily cron batch.
+ */
+export function filterSafeFilesForSuggestion(files: GeneratedFile[]): {
+  accepted: GeneratedFile[];
+  rejectedReasons: string[];
+} {
+  if (!Array.isArray(files) || files.length === 0) {
+    return { accepted: [], rejectedReasons: ["Daftar file kosong."] };
+  }
+
+  const accepted: GeneratedFile[] = [];
+  const rejectedReasons: string[] = [];
+
+  for (const file of files) {
+    if (accepted.length >= MAX_FILES_PER_COMMIT) {
+      rejectedReasons.push(`Melebihi batas ${MAX_FILES_PER_COMMIT} file: "${String(file?.path ?? "")}"`);
+      continue;
+    }
+    try {
+      const [clean] = validateFilesForCommit([file]);
+      accepted.push(clean);
+    } catch (err) {
+      rejectedReasons.push(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  return { accepted, rejectedReasons };
+}
+
 export async function hasExecutedToday(dateKey: string = getTodayWibKey()): Promise<boolean> {
   const existing = await prisma.activityLog.findFirst({
     where: { dateKey, status: "SUCCESS" },

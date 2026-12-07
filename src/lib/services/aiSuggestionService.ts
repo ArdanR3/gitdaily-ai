@@ -1,9 +1,9 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import { getGeminiApiKey, getGeminiModel, getGitHubUsername } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
-import { validateFilesForCommit } from "@/lib/dailyGuard";
+import { filterSafeFilesForSuggestion } from "@/lib/dailyGuard";
 import { getTodayWibKey } from "@/lib/time";
-import type { AISuggestionDraft, CommitSummary } from "@/types";
+import type { AISuggestionDraft, CommitSummary, GeneratedFile } from "@/types";
 
 const SUGGESTION_SCHEMA = {
   type: Type.OBJECT,
@@ -187,25 +187,24 @@ Aturan WAJIB:
     return JSON.parse(jsonPayload) as { suggestions: AISuggestionDraft[] };
   };
 
-  let parsed: { suggestions: AISuggestionDraft[] };
-
-  if (process.env.GROQ_API_KEY?.trim()) {
-    const firstTry = await callGroqJson(prompt, 0.5);
-    try {
-      parsed = extractAndParse(firstTry);
-    } catch {
-      // Retry once with lower temperature if JSON was truncated or malformed
-      const retryRaw = await callGroqJson(
-        `${prompt}\n\nPENTING: Pastikan JSON valid 100%, semua newline di dalam string di-escape (\\n), dan tiap file ringkas (maksimal 60 baris).`,
-        0.2
-      );
-      parsed = extractAndParse(retryRaw);
+  const requestSuggestions = async (promptText: string): Promise<{ suggestions: AISuggestionDraft[] }> => {
+    if (process.env.GROQ_API_KEY?.trim()) {
+      const firstTry = await callGroqJson(promptText, 0.5);
+      try {
+        return extractAndParse(firstTry);
+      } catch {
+        const retryRaw = await callGroqJson(
+          `${promptText}\n\nPENTING: Pastikan JSON valid 100%, semua newline di dalam string di-escape (\\n), dan tiap file ringkas (maksimal 60 baris).`,
+          0.2
+        );
+        return extractAndParse(retryRaw);
+      }
     }
-  } else {
+
     const ai = new GoogleGenAI({ apiKey: getGeminiApiKey() });
     const response = await ai.models.generateContent({
       model: getGeminiModel(),
-      contents: prompt,
+      contents: promptText,
       config: {
         responseMimeType: "application/json",
         responseSchema: SUGGESTION_SCHEMA,
@@ -215,11 +214,82 @@ Aturan WAJIB:
     if (!response.text) {
       throw new Error("AI Engine mengembalikan respons kosong.");
     }
-    parsed = extractAndParse(response.text);
+    return extractAndParse(response.text);
+  };
+
+  const allowedNames = new Set(allowedRepos.map((r) => r.name));
+
+  interface SanitizedSuggestion {
+    type: "CREATE_REPO" | "UPDATE_REPO";
+    targetRepo: string;
+    visibility: "public" | "private";
+    title: string;
+    description: string | null;
+    reasoning: string;
+    files: GeneratedFile[];
   }
 
-  if (!Array.isArray(parsed.suggestions) || parsed.suggestions.length === 0) {
-    throw new Error("Format JSON saran dari AI tidak valid.");
+  let validatedSuggestions: SanitizedSuggestion[] = [];
+  let lastRejectionSummary = "";
+  let currentPrompt = prompt;
+
+  // Retry once automatically if the LLM includes disallowed manifest paths such as package.json
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const parsed = await requestSuggestions(currentPrompt);
+    if (!Array.isArray(parsed.suggestions) || parsed.suggestions.length === 0) {
+      lastRejectionSummary = "Format JSON saran dari AI tidak valid.";
+      currentPrompt = `${prompt}\n\nPERBAIKAN WAJIB: Kembalikan JSON object valid dengan array "suggestions" berisi tepat 2 item.`;
+      continue;
+    }
+
+    const candidates: SanitizedSuggestion[] = [];
+    const rejections: string[] = [];
+
+    for (const item of parsed.suggestions.slice(0, 2)) {
+      if (item.type !== "CREATE_REPO" && item.type !== "UPDATE_REPO") {
+        rejections.push(`Tipe saran tidak valid: ${String(item.type)}`);
+        continue;
+      }
+      if (typeof item.target_repo !== "string" || typeof item.title !== "string" || typeof item.reasoning !== "string") {
+        rejections.push("Field target_repo, title, atau reasoning tidak berupa string.");
+        continue;
+      }
+      if (item.type === "UPDATE_REPO" && !allowedNames.has(item.target_repo.trim())) {
+        rejections.push(`Repo tidak diizinkan/protected: ${item.target_repo}`);
+        continue;
+      }
+
+      const { accepted, rejectedReasons } = filterSafeFilesForSuggestion(item.files);
+      if (rejectedReasons.length > 0) {
+        rejections.push(...rejectedReasons);
+      }
+      if (accepted.length > 0) {
+        candidates.push({
+          type: item.type,
+          targetRepo: item.target_repo.trim(),
+          visibility: item.visibility === "private" ? "private" : "public",
+          title: item.title.trim(),
+          description: item.description?.trim() || null,
+          reasoning: item.reasoning.trim(),
+          files: accepted,
+        });
+      }
+    }
+
+    validatedSuggestions = candidates;
+    lastRejectionSummary = rejections.join(" | ");
+
+    // Ideal pass: 2 clean suggestions with zero rejected files, or final fallback attempt
+    if (rejections.length === 0 && candidates.length > 0) {
+      break;
+    }
+    if (attempt === 0) {
+      currentPrompt = `${prompt}\n\nPERBAIKAN WAJIB: Percobaan sebelumnya menyertakan path terlarang (${lastRejectionSummary}). DILARANG KERAS membuat atau mengubah package.json, package-lock.json, requirements.txt, Dockerfile, vercel.json, atau .github/. Gunakan hanya file kode dan dokumentasi murni seperti README.md, src/..., atau tests/...`;
+    }
+  }
+
+  if (validatedSuggestions.length === 0) {
+    throw new Error(lastRejectionSummary || "AI gagal menghasilkan saran dengan file yang valid.");
   }
 
   // Mark old PENDING suggestions for today as SKIPPED before saving regenerated ones
@@ -228,34 +298,18 @@ Aturan WAJIB:
     data: { status: "SKIPPED" },
   });
 
-  const allowedNames = new Set(allowedRepos.map((r) => r.name));
   const saved = [];
-
-  for (const item of parsed.suggestions.slice(0, 2)) {
-    if (item.type !== "CREATE_REPO" && item.type !== "UPDATE_REPO") {
-      throw new Error(`Tipe saran AI tidak valid: ${String(item.type)}`);
-    }
-    if (typeof item.target_repo !== "string" || typeof item.title !== "string" || typeof item.reasoning !== "string") {
-      throw new Error("Field target_repo, title, atau reasoning dari AI harus berupa string.");
-    }
-
-    const cleanFiles = validateFilesForCommit(item.files);
-
-    // Extra safety: if AI picked an UPDATE_REPO not in allowedRepos, reject
-    if (item.type === "UPDATE_REPO" && !allowedNames.has(item.target_repo.trim())) {
-      throw new Error(`AI menyarankan repo tidak diizinkan/protected: ${item.target_repo}`);
-    }
-
+  for (const item of validatedSuggestions) {
     const record = await prisma.dailySuggestion.create({
       data: {
         dateKey,
         type: item.type,
-        targetRepo: item.target_repo.trim(),
-        visibility: item.visibility === "private" ? "private" : "public",
-        title: item.title.trim(),
-        description: item.description?.trim() || null,
-        reasoning: item.reasoning.trim(),
-        filesJson: JSON.stringify(cleanFiles),
+        targetRepo: item.targetRepo,
+        visibility: item.visibility,
+        title: item.title,
+        description: item.description,
+        reasoning: item.reasoning,
+        filesJson: JSON.stringify(item.files),
         status: "PENDING",
       },
     });
