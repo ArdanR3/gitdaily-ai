@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireAuth } from "@/lib/serverAuth";
 import { sendTestNotification } from "@/lib/services/notificationService";
 import { safeApiError } from "@/lib/apiError";
 import type { NotificationChannel } from "@/types";
@@ -6,6 +7,9 @@ import type { NotificationChannel } from "@/types";
 const ALLOWED_CHANNELS = new Set<NotificationChannel>(["TELEGRAM", "DISCORD", "NONE"]);
 
 export async function POST(request: Request) {
+  const authError = await requireAuth(request);
+  if (authError) return authError;
+
   try {
     let channel: NotificationChannel | undefined;
     try {

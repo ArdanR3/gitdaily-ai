@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireAuth } from "@/lib/serverAuth";
 import { prisma } from "@/lib/prisma";
 import { validateFilesForCommit } from "@/lib/dailyGuard";
 import { safeApiError } from "@/lib/apiError";
@@ -7,6 +8,9 @@ import type { GeneratedFile } from "@/types";
 const REPO_NAME_REGEX = /^[a-zA-Z0-9._-]{1,100}$/;
 
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
+  const authError = await requireAuth(request);
+  if (authError) return authError;
+
   try {
     const { id } = await context.params;
     const suggestionId = Number.parseInt(id, 10);

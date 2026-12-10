@@ -1,7 +1,15 @@
 import { NextResponse } from "next/server";
 import { SESSION_COOKIE_NAME } from "@/lib/auth";
+import { getSessionCookieToken, revokeSessionToken } from "@/lib/serverAuth";
 
-export async function POST() {
+export async function POST(request: Request) {
+  try {
+    const token = await getSessionCookieToken(request);
+    await revokeSessionToken(token);
+  } catch {
+    // Always clear the client cookie even if session revocation encounters a transient DB issue
+  }
+
   const response = NextResponse.json({ ok: true });
   response.cookies.set(SESSION_COOKIE_NAME, "", {
     httpOnly: true,

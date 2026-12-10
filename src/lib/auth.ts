@@ -47,22 +47,46 @@ export async function createSessionToken(password: string): Promise<string> {
   return `${payload}.${sig}`;
 }
 
-export async function verifySessionToken(token: string | undefined): Promise<boolean> {
-  const password = process.env.DASHBOARD_PASSWORD?.trim();
-  // Fail closed when DASHBOARD_PASSWORD is unset or empty
-  if (!password || !token) return false;
+export interface ParsedSessionToken {
+  exp: number;
+  nonce: string;
+  sig: string;
+}
 
+export function parseSessionToken(token: string | undefined): ParsedSessionToken | null {
+  if (!token) return null;
   const parts = token.split(".");
-  if (parts.length !== 3) return false;
+  if (parts.length !== 3) return null;
 
   const [expStr, nonce, sig] = parts;
   const exp = Number.parseInt(expStr, 10);
-  if (!Number.isFinite(exp) || exp <= Date.now() || !nonce || !sig) {
-    return false;
+  if (!Number.isFinite(exp) || !nonce || !sig || !/^[a-f0-9]{16,64}$/i.test(nonce)) {
+    return null;
   }
 
-  const expectedSig = await hmacHex(`gitdaily-auth:${expStr}.${nonce}`, getSigningSecret(password));
-  return constantTimeEqualSecret(sig, expectedSig);
+  return { exp, nonce, sig };
+}
+
+export async function verifyAndParseSessionToken(
+  token: string | undefined
+): Promise<{ exp: number; nonce: string } | null> {
+  const password = process.env.DASHBOARD_PASSWORD?.trim();
+  // Fail closed when DASHBOARD_PASSWORD is unset or empty
+  if (!password || !token) return null;
+
+  const parsed = parseSessionToken(token);
+  if (!parsed || parsed.exp <= Date.now()) {
+    return null;
+  }
+
+  const expectedSig = await hmacHex(`gitdaily-auth:${parsed.exp}.${parsed.nonce}`, getSigningSecret(password));
+  const valid = await constantTimeEqualSecret(parsed.sig, expectedSig);
+  return valid ? { exp: parsed.exp, nonce: parsed.nonce } : null;
+}
+
+export async function verifySessionToken(token: string | undefined): Promise<boolean> {
+  const verified = await verifyAndParseSessionToken(token);
+  return verified !== null;
 }
 
 export async function verifyDashboardPassword(candidate: string | undefined): Promise<boolean> {

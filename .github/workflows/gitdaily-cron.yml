@@ -17,6 +17,8 @@ on:
           - daily
           - autopilot
 
+permissions: {}
+
 jobs:
   trigger-cron:
     runs-on: ubuntu-latest

@@ -64,6 +64,18 @@ const BLOCKED_FILENAMES = new Set([
   ".gitmodules",
 ]);
 
+const BLOCKED_FILENAME_PREFIXES = [
+  ".env",
+  "next.config.",
+  "vite.config.",
+  "vitest.config.",
+  "eslint.config.",
+  "webpack.config.",
+  "jest.config.",
+  "postcss.config.",
+  "playwright.config.",
+];
+
 const MAX_FILES_PER_COMMIT = 5;
 const MAX_FILE_BYTES = 50 * 1024;
 
@@ -87,8 +99,7 @@ export function validateFilesForCommit(files: GeneratedFile[]): GeneratedFile[] 
       lowerPath.startsWith(".github/") ||
       lowerPath.startsWith(".husky/") ||
       lowerPath.startsWith(".vscode/") ||
-      baseName.startsWith(".env") ||
-      baseName.startsWith("next.config.") ||
+      BLOCKED_FILENAME_PREFIXES.some((prefix) => baseName.startsWith(prefix)) ||
       BLOCKED_FILENAMES.has(baseName)
     ) {
       throw new Error(`Path file berisiko atau tidak valid dilarang di-commit oleh AI: "${file.path}"`);

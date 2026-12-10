@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireAuth } from "@/lib/serverAuth";
 import { fetchGitHubProfile } from "@/lib/services/githubService";
 import { prisma } from "@/lib/prisma";
 import { hasExecutedToday } from "@/lib/dailyGuard";
@@ -31,6 +32,9 @@ function calculateStreak(dateKeys: string[]): number {
 }
 
 export async function GET() {
+  const authError = await requireAuth();
+  if (authError) return authError;
+
   try {
     const todayKey = getTodayWibKey();
     const username = getGitHubUsername();

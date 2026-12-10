@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireAuth } from "@/lib/serverAuth";
 import { prisma } from "@/lib/prisma";
 import { clampChunkIndex, splitIntoStudyChunks } from "@/lib/chunkText";
 import { safeApiError } from "@/lib/apiError";
@@ -18,7 +19,10 @@ const MATERIAL_SUMMARY_SELECT = {
   createdAt: true,
 } as const;
 
-export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
+export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
+  const authError = await requireAuth(request);
+  if (authError) return authError;
+
   try {
     const { id } = await context.params;
     const materialId = Number.parseInt(id, 10);
@@ -62,6 +66,9 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
 }
 
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
+  const authError = await requireAuth(request);
+  if (authError) return authError;
+
   try {
     const { id } = await context.params;
     const materialId = Number.parseInt(id, 10);
@@ -171,7 +178,10 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   }
 }
 
-export async function DELETE(_request: Request, context: { params: Promise<{ id: string }> }) {
+export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
+  const authError = await requireAuth(request);
+  if (authError) return authError;
+
   try {
     const { id } = await context.params;
     const materialId = Number.parseInt(id, 10);

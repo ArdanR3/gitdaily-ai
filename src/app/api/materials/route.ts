@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireAuth } from "@/lib/serverAuth";
 import { prisma } from "@/lib/prisma";
 import { splitIntoStudyChunks } from "@/lib/chunkText";
 import { safeApiError } from "@/lib/apiError";
@@ -8,6 +9,9 @@ const MAX_CONTENT_CHARS = 400_000;
 const MAX_CHUNKS = 150;
 
 export async function GET() {
+  const authError = await requireAuth();
+  if (authError) return authError;
+
   try {
     const materials = await prisma.studyMaterial.findMany({
       orderBy: { createdAt: "desc" },
@@ -29,6 +33,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const authError = await requireAuth(request);
+  if (authError) return authError;
+
   try {
     const body = (await request.json()) as {
       title?: string;

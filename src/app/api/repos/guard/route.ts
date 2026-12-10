@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
+import { requireAuth } from "@/lib/serverAuth";
 import { prisma } from "@/lib/prisma";
 import { safeApiError } from "@/lib/apiError";
 
 export async function PATCH(request: Request) {
+  const authError = await requireAuth(request);
+  if (authError) return authError;
+
   try {
     const body = (await request.json()) as {
       id?: number;

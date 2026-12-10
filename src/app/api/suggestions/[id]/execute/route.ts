@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireAuth } from "@/lib/serverAuth";
 import { executeSuggestionById } from "@/lib/services/executionService";
 import { safeApiError } from "@/lib/apiError";
 import type { PushMode } from "@/types";
@@ -6,6 +7,9 @@ import type { PushMode } from "@/types";
 const ALLOWED_PUSH_MODES = new Set<PushMode>(["DIRECT_MAIN", "BRANCH_PR"]);
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
+  const authError = await requireAuth(request);
+  if (authError) return authError;
+
   try {
     const { id } = await context.params;
     const suggestionId = Number.parseInt(id, 10);
