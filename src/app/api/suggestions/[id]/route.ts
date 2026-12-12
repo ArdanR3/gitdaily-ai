@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { withPulseScope } from "@/lib/pulsescope";
 import { requireAuth } from "@/lib/serverAuth";
 import { prisma } from "@/lib/prisma";
 import { validateFilesForCommit } from "@/lib/dailyGuard";
@@ -7,7 +8,7 @@ import type { GeneratedFile } from "@/types";
 
 const REPO_NAME_REGEX = /^[a-zA-Z0-9._-]{1,100}$/;
 
-export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
+async function handlePatch(request: Request, context: { params: Promise<{ id: string }> }) {
   const authError = await requireAuth(request);
   if (authError) return authError;
 
@@ -87,3 +88,5 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     return safeApiError(error, "Gagal menyimpan perubahan saran.", 400, { exposeDomainMessage: true });
   }
 }
+
+export const PATCH = withPulseScope("/api/suggestions/:id", "PATCH", handlePatch);

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { withPulseScope } from "@/lib/pulsescope";
 import { SESSION_COOKIE_NAME, verifyDashboardPassword } from "@/lib/auth";
 import { createSession } from "@/lib/serverAuth";
 import { getDashboardPassword } from "@/lib/env";
@@ -48,7 +49,7 @@ async function pruneLoginAttempts(now: Date): Promise<void> {
   }
 }
 
-export async function POST(request: Request) {
+async function handlePost(request: Request) {
   try {
     const body = (await request.json()) as { password?: string };
     const expected = getDashboardPassword();
@@ -141,3 +142,5 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Request body tidak valid." }, { status: 400 });
   }
 }
+
+export const POST = withPulseScope("/api/auth/login", "POST", handlePost);

@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/serverAuth";
 import { prisma } from "@/lib/prisma";
 import { safeApiError } from "@/lib/apiError";
+import { withPulseScope } from "@/lib/pulsescope";
 
-export async function PATCH(request: Request) {
+async function handlePatch(request: Request) {
   const authError = await requireAuth(request);
   if (authError) return authError;
 
@@ -50,3 +51,5 @@ export async function PATCH(request: Request) {
     return safeApiError(error, "Gagal memperbarui status proteksi repo.", 500);
   }
 }
+
+export const PATCH = withPulseScope("/api/repos/guard", "PATCH", handlePatch);

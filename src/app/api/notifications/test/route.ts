@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { withPulseScope } from "@/lib/pulsescope";
 import { requireAuth } from "@/lib/serverAuth";
 import { sendTestNotification } from "@/lib/services/notificationService";
 import { safeApiError } from "@/lib/apiError";
@@ -6,7 +7,7 @@ import type { NotificationChannel } from "@/types";
 
 const ALLOWED_CHANNELS = new Set<NotificationChannel>(["TELEGRAM", "DISCORD", "NONE"]);
 
-export async function POST(request: Request) {
+async function handlePost(request: Request) {
   const authError = await requireAuth(request);
   if (authError) return authError;
 
@@ -30,3 +31,5 @@ export async function POST(request: Request) {
     return safeApiError(error, "Gagal mengirim notifikasi uji coba.", 400, { exposeDomainMessage: true });
   }
 }
+
+export const POST = withPulseScope("/api/notifications/test", "POST", handlePost);

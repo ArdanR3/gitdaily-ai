@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { withPulseScope } from "@/lib/pulsescope";
 import { requireAuth } from "@/lib/serverAuth";
 import { prisma } from "@/lib/prisma";
 import { clampChunkIndex, splitIntoStudyChunks } from "@/lib/chunkText";
@@ -19,7 +20,7 @@ const MATERIAL_SUMMARY_SELECT = {
   createdAt: true,
 } as const;
 
-export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
+async function handleGet(request: Request, context: { params: Promise<{ id: string }> }) {
   const authError = await requireAuth(request);
   if (authError) return authError;
 
@@ -65,7 +66,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   }
 }
 
-export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
+async function handlePatch(request: Request, context: { params: Promise<{ id: string }> }) {
   const authError = await requireAuth(request);
   if (authError) return authError;
 
@@ -178,7 +179,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   }
 }
 
-export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
+async function handleDelete(request: Request, context: { params: Promise<{ id: string }> }) {
   const authError = await requireAuth(request);
   if (authError) return authError;
 
@@ -195,3 +196,7 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
     return safeApiError(error, "Gagal menghapus materi.", 400);
   }
 }
+
+export const GET = withPulseScope("/api/materials/:id", "GET", handleGet);
+export const PATCH = withPulseScope("/api/materials/:id", "PATCH", handlePatch);
+export const DELETE = withPulseScope("/api/materials/:id", "DELETE", handleDelete);

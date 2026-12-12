@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { withPulseScope } from "@/lib/pulsescope";
 import { requireAuth } from "@/lib/serverAuth";
 import { prisma } from "@/lib/prisma";
 import { splitIntoStudyChunks } from "@/lib/chunkText";
@@ -8,7 +9,7 @@ const MAX_TITLE_CHARS = 160;
 const MAX_CONTENT_CHARS = 400_000;
 const MAX_CHUNKS = 150;
 
-export async function GET() {
+async function handleGet() {
   const authError = await requireAuth();
   if (authError) return authError;
 
@@ -32,7 +33,7 @@ export async function GET() {
   }
 }
 
-export async function POST(request: Request) {
+async function handlePost(request: Request) {
   const authError = await requireAuth(request);
   if (authError) return authError;
 
@@ -99,3 +100,6 @@ export async function POST(request: Request) {
     return safeApiError(error, "Gagal menyimpan materi belajar.", 500);
   }
 }
+
+export const GET = withPulseScope("/api/materials", "GET", handleGet);
+export const POST = withPulseScope("/api/materials", "POST", handlePost);

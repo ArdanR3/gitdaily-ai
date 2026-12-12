@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { SESSION_COOKIE_NAME } from "@/lib/auth";
 import { getSessionCookieToken, revokeSessionToken } from "@/lib/serverAuth";
+import { withPulseScope } from "@/lib/pulsescope";
 
-export async function POST(request: Request) {
+async function handlePost(request: Request) {
   try {
     const token = await getSessionCookieToken(request);
     await revokeSessionToken(token);
@@ -20,3 +21,5 @@ export async function POST(request: Request) {
   });
   return response;
 }
+
+export const POST = withPulseScope("/api/auth/logout", "POST", handlePost);

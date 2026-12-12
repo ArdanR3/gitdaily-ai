@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { withPulseScope } from "@/lib/pulsescope";
 import { verifyCronAuthorization } from "@/lib/auth";
 import { safeApiError } from "@/lib/apiError";
 import { prisma } from "@/lib/prisma";
@@ -8,7 +9,7 @@ import { generateDailySuggestions } from "@/lib/services/aiSuggestionService";
 import { executeSuggestionById } from "@/lib/services/executionService";
 import { getTodayWibKey } from "@/lib/time";
 
-export async function POST(request: Request) {
+async function handlePost(request: Request) {
   if (!(await verifyCronAuthorization(request.headers.get("authorization")))) {
     return NextResponse.json({ error: "Forbidden: invalid CRON_SECRET." }, { status: 401 });
   }
@@ -80,3 +81,5 @@ export async function POST(request: Request) {
     return safeApiError(error, "Cron autopilot gagal.", 500, { exposeDomainMessage: true });
   }
 }
+
+export const POST = withPulseScope("/api/cron/autopilot", "POST", handlePost);

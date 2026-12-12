@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { withPulseScope } from "@/lib/pulsescope";
 import { requireAuth } from "@/lib/serverAuth";
 import { fetchGitHubProfile } from "@/lib/services/githubService";
 import { prisma } from "@/lib/prisma";
@@ -31,7 +32,7 @@ function calculateStreak(dateKeys: string[]): number {
   return streak;
 }
 
-export async function GET() {
+async function handleGet() {
   const authError = await requireAuth();
   if (authError) return authError;
 
@@ -88,3 +89,5 @@ export async function GET() {
     return safeApiError(error, "Gagal memuat profil GitHub.", 500);
   }
 }
+
+export const GET = withPulseScope("/api/github/profile", "GET", handleGet);
