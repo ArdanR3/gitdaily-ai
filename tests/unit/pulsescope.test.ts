@@ -43,7 +43,7 @@ describe("PulseScope telemetry helper", () => {
       routePattern: "/api/repos",
       method: "GET",
       statusCode: 200,
-      durationMs: 14.5,
+      latencyMs: 14.5,
     });
 
     await new Promise((r) => setTimeout(r, 10));
@@ -51,5 +51,14 @@ describe("PulseScope telemetry helper", () => {
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(url).toBe("https://pulsescope-lovat.vercel.app/api/ingest");
     expect((init?.headers as Record<string, string>)["x-api-key"]).toBe("ps_live_test_key");
+    const parsed = JSON.parse(String(init?.body)) as {
+      events: Array<{ latencyMs: number; routePattern: string; method: string; statusCode: number }>;
+    };
+    expect(parsed.events[0]).toMatchObject({
+      method: "GET",
+      routePattern: "/api/repos",
+      statusCode: 200,
+      latencyMs: 14.5,
+    });
   });
 });

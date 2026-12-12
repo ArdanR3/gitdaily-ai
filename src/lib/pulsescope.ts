@@ -4,7 +4,7 @@ export interface PulseTelemetryEvent {
   routePattern: string;
   method: string;
   statusCode: number;
-  durationMs: number;
+  latencyMs: number;
   recordedAt: string;
 }
 
@@ -12,7 +12,7 @@ const UUID_SEGMENT_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const NUMERIC_SEGMENT_RE = /^\d+$/;
 const DEFAULT_INGEST_URL = "https://pulsescope-lovat.vercel.app/api/ingest";
-const INGEST_TIMEOUT_MS = 1500;
+const INGEST_TIMEOUT_MS = 3500;
 
 export function normalizePulseRoute(rawPath: string): string {
   const pathOnly = rawPath.split("?")[0] ?? "/";
@@ -59,7 +59,7 @@ export function emitPulseTelemetry(event: Omit<PulseTelemetryEvent, "recordedAt"
     routePattern: normalizePulseRoute(event.routePattern),
     method: event.method.toUpperCase(),
     statusCode: Math.min(599, Math.max(100, Math.round(event.statusCode))),
-    durationMs: Math.max(0, Math.round(event.durationMs * 100) / 100),
+    latencyMs: Math.max(0, Math.round(event.latencyMs * 100) / 100),
     recordedAt: new Date().toISOString(),
   };
 
@@ -89,7 +89,7 @@ export function withPulseScope<TArgs extends unknown[]>(
         routePattern,
         method,
         statusCode,
-        durationMs: performance.now() - start,
+        latencyMs: performance.now() - start,
       });
     }
   };
